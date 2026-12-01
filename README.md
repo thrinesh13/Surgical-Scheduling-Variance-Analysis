@@ -1,15 +1,102 @@
-<div align="center">
-
 # Surgical Scheduling Variance Analysis
 
-**Operating room scheduling analysis of 48,118 surgeries: how far case times miss their benchmark, what the variation costs, and which procedures to review first.**
+**Hospitals book every surgery with an estimated duration, but rarely check how accurate those estimates are, because the data needed to check them sits in messy, untrusted extracts. This project builds a governed medallion architecture pipeline in Microsoft Fabric that turns those extracts into a self-serve Power BI report, sizes the cost of case-time variation, and ranks the procedures to review first.**
 
-[![Microsoft Fabric](https://img.shields.io/badge/Microsoft%20Fabric-Lakehouse-0078D4?style=flat-square&logo=microsoftazure&logoColor=white)](#data-pipeline)
-[![Power BI](https://img.shields.io/badge/Power%20BI-DAX-F2C811?style=flat-square&logo=powerbi&logoColor=black)](powerbi/)
-[![PySpark](https://img.shields.io/badge/PySpark-Spark%20SQL-E25A1C?style=flat-square&logo=apachespark&logoColor=white)](notebooks/)
+[▶ Open the live dashboard](https://thrinesh13.github.io/Surgical-Scheduling-Variance-Analysis/) (runs in the browser, no sign-in or Power BI license needed)
 
-### [▶ Open the live dashboard](https://thrinesh13.github.io/Surgical-Scheduling-Variance-Analysis/)
-*Runs in the browser. No sign-in or Power BI licence needed.*
+![Power BI dashboard overview](assets/report-overview.png)
+
+**Tools:** Microsoft Fabric (Lakehouse, OneLake, Notebooks, Data Pipeline, SQL analytics endpoint) · PySpark · Spark SQL · Delta Lake · Power BI (PBIP) · DAX
+
+---
+
+## At a Glance
+
+| | |
+|---|---|
+| **Built** | An end-to-end Fabric Lakehouse pipeline and interactive Power BI report, refreshed in a single orchestrated run |
+| **Found** | 53.3% of cases miss their benchmark by more than 30 minutes, a $15.8M to $27.1M yearly cost exposure |
+| **Recommended** | Fix bookings procedure by procedure, starting with the 133 that drive 53.6% of the variation |
+
+---
+
+## 1. The Problem
+
+Operating room time costs about [$36 to $37 per minute](https://pubmed.ncbi.nlm.nih.gov/29490366/), so a booking miss in either direction is expensive:
+
+* **Long cases** delay the cases that follow and push staff into overtime.
+* **Early finishes** leave a staffed room unused.
+
+Checking booking accuracy should be routine, but the raw case data wasn't ready for it:
+
+| Data issue | What it looked like |
+|---|---|
+| **Scattered** | 4 separate extracts: patients, history, procedure events, complications |
+| **Untrustworthy** | 1,366 duplicate rows, duplicate case IDs, 13 broken timestamps, procedure names that merge several operations |
+| **Not repeatable** | One-off spreadsheets can't be refreshed, audited or traced |
+
+**Data:** [MOVER](https://doi.org/10.24432/C5VS5G), de-identified surgical data from UC Irvine Medical Center. 65,728 surgical records narrowed to **48,118 cases** across **418 procedure types** over **5.75 years**.
+
+---
+
+## 2. The Solution: Medallion Architecture on Microsoft Fabric
+
+### Why Fabric
+
+* **One platform:** ingestion, cleaning, modeling and reporting run in one Fabric workspace, with no hand-offs between tools.
+* **One copy of the data:** OneLake stores every layer as open Delta tables and can hold structured, semi-structured and unstructured data, so new sources such as scheduling or staffing data can land in the same place.
+* **Business-ready output:** raw extracts become cleansed, validated, modeled tables the report uses directly.
+* **Always current:** the report refreshes only after the SQL endpoint finishes syncing, and the pipeline can be scheduled daily, so decisions never rest on stale numbers.
+
+```mermaid
+flowchart LR
+    A[OneLake Files<br/>4 raw CSVs, ~1.88M rows] --> B[(Bronze<br/>stored as received)]
+    B -->|PySpark| C[(Silver<br/>cleaned, one row<br/>per surgery)]
+    C -->|Spark SQL| D[(Gold<br/>analytics-ready<br/>tables)]
+    D --> E[SQL analytics<br/>endpoint]
+    E --> F[Power BI<br/>semantic model<br/>and report]
+```
+
+| Layer | Role |
+|---|---|
+| **Bronze** | All 4 extracts loaded as text, never edited |
+| **Silver** | Cleansed case table: deduplicated, timestamps repaired, one row per surgery |
+| **Gold** | Case fact table (48,118 rows) and procedure baseline table (418 rows) |
+| **Power BI** | Star schema semantic model with DAX measures for timing, room hours and cost |
+
+A **Fabric Data Pipeline** orchestrates ingestion, transformation, endpoint sync and model refresh as one job.
+
+### Governance built in
+
+* **Automated:** no manual steps between source files and report.
+* **Traceable:** core report fields trace back to their source columns through Fabric lineage and the data lineage doc.
+* **Flagged, not hidden:** every timestamp repair, suspect ID and combined procedure name carries a flag. The one record that couldn't be repaired was excluded, not guessed.
+* **Reconciled:** row counts checked at every layer, and totals tie out across gold tables (2,600,928 minutes).
+
+**Notebooks:** [01 Bronze](notebooks/01_bronze_ingest.ipynb) · [02 Silver](notebooks/02_silver_patient_information.ipynb) · [03 Gold](notebooks/03_gold.ipynb) · **Docs:** [Data quality and lineage](DATA_QUALITY_AND_LINEAGE.md)
+
+<details>
+<summary><b>Fabric screenshots</b></summary>
+<br>
+
+![Pipeline run](assets/fabric-pipeline.png)
+![Lakehouse layers](assets/fabric-lakehouse.png)
+![Fabric lineage](assets/fabric-lineage.png)
+![Gold notebook](assets/fabric-notebook-gold.png)
+![Power BI model](assets/powerbi-model.png)
+
+</details>
+
+---
+
+## 3. The Power BI Report: Self-Service Analytics
+
+The scheduling committee can answer its own questions without requesting a new analysis each time:
+
+* **How big is the problem?** Cases, minutes and dollars at a glance.
+* **Which procedures miss by more than 30 minutes, or by more than an hour?** Change the threshold and the view updates.
+* **What needs attention now?** Set Review focus to Prioritize and the table lists those procedures with a suggested action.
+* **Is a procedure unpredictable, or just high volume?** The review scatter separates the two.
 
 <details>
 <summary><b>Watch the dashboard demo</b></summary>
@@ -19,148 +106,135 @@
 
 </details>
 
-</div>
-
-## Overview
-
-Every surgery is booked with an estimated duration. A case that runs long causes overtime and delays the cases behind it, and a case that finishes early leaves a staffed room idle. Hospitals rarely check estimates against actual times, so the cost of these misses stays hidden.
-
-This project benchmarks each surgery against its procedure's historical median, measures how often and how far cases miss, sizes the variation in room hours and dollars, and ranks the procedures to review first.
-
-| | |
-|---|---|
-| **Domain** | Healthcare operations: operating room (OR) scheduling |
-| **Data** | 48,118 de-identified surgical cases, 418 procedure types, 5.75 years, UC Irvine Medical Center |
-| **Tools** | Microsoft Fabric, PySpark, Spark SQL, Power BI, DAX |
-| **Audience** | OR leadership, scheduling committees, finance and capacity planning |
-| **Output** | Interactive Power BI dashboard, prioritized procedure review list, recommendations |
+**More:** [Power BI project files](powerbi/)
 
 ---
 
-## Approach
+## 4. Key Findings
 
-1. **Cleaned the data with every change traceable.** Removed 1,366 duplicate rows and repaired 13 broken timestamps, checked against the anesthesia start time (median gap of 0 minutes from OR start). Repaired values are flagged, and one record that could not be repaired with confidence was excluded.
-2. **Used the median as the benchmark, not the average.** A few very long cases skew surgery times, so an average would make ordinary cases look early.
-3. **Required at least 30 cases per procedure, after testing it.** The lowest-volume quartile missed the 30-minute band 61.5% of the time versus 55.2% for the highest, so a higher floor would lose procedures for little gain.
-4. **Measured misses in both directions.** Tracking only overruns would hide the cost of idle rooms.
-5. **Weighted results by case, not by procedure.** Averaging per-procedure rates would overstate the miss rate (58.4% instead of 53.3%).
-6. **Sized the cost as a range** of $35 to $60 per OR minute, since real OR costs differ by hospital.
+**1. Case times vary widely, even within the same procedure.**
+53.3% of cases finish more than 30 minutes from their procedure's benchmark.
 
-**Data in scope**
+**2. The variation runs in both directions.**
+29.7% of cases finish late and 23.6% finish early. Late cases delay the next case and early cases leave staffed rooms unused, so adding the same buffer to every booking can't fix both.
 
-| Step | Rows |
-|---|---:|
-| Raw patient records | 65,728 |
-| Cleaned table, one row per surgery | 64,353 |
-| With a usable OR duration | 57,861 |
-| **Analysis cohort** (10 to 720 minutes, procedure with 30+ cases) | **48,118** |
+**3. The variation adds up to a significant cost exposure.**
+7,539 room hours a year, worth $15.8M to $27.1M.
 
----
+**4. One-third of procedures drive more than half of the variation.**
+133 of 418 procedures account for 53.6% of it.
 
-## Key Findings
+**5. Some of the variation comes from how procedures are named.**
+207 procedure names combine more than one operation. They are flagged for clinical coding review, since one benchmark can't fairly cover cases of different scope.
 
-![Power BI dashboard overview](assets/report-overview.png)
+| Review group | Procedures | Share of cases | Share of variation | Room hours a year |
+|---|---:|---:|---:|---:|
+| **Prioritize** (high variation, often misses) | **133** | **38.0%** | **53.6%** | **4,039** |
+| Exposure (high variation, usually on time) | 76 | 39.7% | 29.4% | 2,214 |
+| Variability (low variation, often misses) | 76 | 6.6% | 8.0% | 601 |
+| Monitor (low on both) | 133 | 15.7% | 9.1% | 685 |
 
-### 1. More than half of surgeries miss their benchmark by over 30 minutes
-
-**53.3%** of cases (25,637 of 48,118) finished more than 30 minutes away from their procedure's benchmark.
-
-- **What the chart shows:** the timing bar splits all cases into 23.6% early by more than 30 minutes, 46.7% within 30 minutes, 10.6% late by 30 to 60 minutes and 19.2% late by more than 60 minutes.
-- **Business impact:** with case times this far from the procedure norm, daily OR schedules regularly run over or leave gaps, and the problem is not limited to a few outlier cases.
-
-### 2. Overruns are more common and larger, but early finishes also cost time
-
-Late cases outnumber early ones 1.26 to 1. Late cases also miss by more (107.8 vs. 65.9 minutes on average), a pattern that holds for 388 of 418 procedures. Early finishes still leave about **2,167 room hours a year** idle, roughly one fully staffed OR sitting empty every working day.
-
-- **Business impact:** a blanket buffer on every booking would reduce overruns but add to the 2,167 idle hours, so booking times need to be set per procedure.
-
-### 3. The variation adds up to 7,539 room hours a year
-
-Room time variation totals **7,539 hours a year**, a scenario range of **$15.8M to $27.1M**. The typical (median) miss is 33.0 minutes, and a few very large misses pull the average to 54.1.
-
-- **Business impact:** part of what looks like a shortage of OR capacity is scheduling variation, so some of this time can be recovered before adding OR time or staff.
-
-### 4. 133 procedures drive more than half of the variation
-
-**133 of 418 procedures** (about a third) account for **53.6%** of yearly room time variation.
-
-- **What the chart shows:** the scatter plot places each procedure by yearly variation (x-axis, log scale) and share of cases outside 30 minutes (y-axis). The orange cluster in the upper right is the 133 procedures with high cost exposure and low predictability. The table ranks procedures by miss rate, led by maxillectomy (92.3%) and exploratory laparoscopy (90.4%).
-- **Business impact:** the scheduling committee can address 53.6% of the variation by reviewing a third of procedures instead of all 418.
-
-### 5. Procedure names hide part of the pattern
-
-**207 procedure names** combine more than one type of operation under a single label, which makes those procedures look less predictable than they are.
-
-- **Business impact:** part of the measured variation comes from labeling, and splitting these names is the lowest-cost way to make benchmarks more accurate.
-
-> [!NOTE]
-> The dollar figures are a **scenario range, not a confirmed loss**. Some variation is the nature of surgery, and not every OR cost changes when time is saved, so treat the range as an upper bound on what better scheduling could recover.
+*High and low are measured against the typical procedure. Dollars are a scenario range, not a confirmed loss.*
 
 ---
 
-## Recommendations
+## 5. Recommendations
 
-1. **Start with the 133 high-impact procedures**, in the order of the dashboard's review list.
-2. **Set booking times per procedure** from each procedure's own benchmark, not one standard buffer.
-3. **Split the 207 compound procedure names** and rebuild their benchmarks.
-4. **Add a percentage-based tolerance** alongside the 30-minute rule. Thirty minutes is a large miss on a one-hour procedure but a small one on a five-hour procedure.
-5. **Start recording the booked duration.** This is the one data change that would separate a poor estimate from normal surgical variation.
+**Focus first, fix the bookings, then track the results.**
 
-## Limitations
-
-- **No booked times in the source data.** The benchmark is each procedure's historical median, so a poor estimate and naturally variable surgery look the same.
-- **Cost rates are assumptions**, not any hospital's actual costs.
-- **Rare procedures are excluded.** 16.8% of cases with a usable duration fall outside the cohort, mostly due to low volume.
-- **Dates are shifted for privacy**, so seasonal and weekday patterns cannot be studied.
-- **Duration is time in the room**, from entry to exit, not surgery time alone.
+1. **Start with the Prioritize group.** Use the report's Review focus filter to work through these 133 procedures first.
+2. **Book each procedure from its own benchmark,** instead of adding the same buffer to every case, so late finishes drop without leaving more rooms unused.
+3. **Split combined procedure names** with the clinical coding team, so each benchmark covers cases of the same scope.
+4. **Judge variation relative to case length.** Add a percentage tolerance next to the 30-minute rule, since 30 minutes matters more on a 1-hour case than a 5-hour one.
+5. **Make the report part of a regular scheduling review.** As new data is loaded, it shows whether variation and cost exposure fall after booking changes.
 
 ---
 
-## Data Pipeline
+## 6. Next Steps
 
-```mermaid
-flowchart LR
-    A[Raw hospital data<br/>4 CSV files, ~1.88M rows] --> B[Bronze<br/>stored as received]
-    B --> C[Silver<br/>cleaned, one row per surgery]
-    C --> D[Gold<br/>analysis-ready tables]
-    D --> E[Power BI<br/>dashboard]
-```
+*Proposed extensions, not part of the current build.*
 
-Built in Microsoft Fabric as PySpark notebooks ([load](notebooks/01_bronze_ingest.ipynb), [clean](notebooks/02_silver_patient_information.ipynb), [model](notebooks/03_gold.ipynb)) and a [Power BI semantic model](powerbi/) with DAX measures for timing, variation and cost. The full pipeline runs in about 7 minutes.
+1. **Run it on live data.** Load new cases daily from the EHR (in Epic: `OR_CASE`, `OR_LOG`, `OR_LOG_CASE_TIMES`) instead of a one-time extract.
+2. **Measure true schedule accuracy.** Compare booked duration with actual time once booked times are available.
+3. **Explain the variation.** Break it down by ASA rating and anesthesia type, both already in the gold case table.
 
 <details>
-<summary><b>Pipeline and model screenshots</b></summary>
+<summary><b>Production design</b></summary>
 <br>
 
-![Fabric workspace](assets/fabric-workspace.png)
-![Fabric lineage](assets/fabric-lineage.png)
-![Lakehouse layers](assets/fabric-lakehouse.png)
-![Pipeline run](assets/fabric-pipeline.png)
-![SQL analytics endpoint](assets/fabric-sql-endpoint.png)
-![Gold notebook](assets/fabric-notebook-gold.png)
-![Power BI model](assets/powerbi-model.png)
+| Area | Built now | Production |
+|---|---|---|
+| **Load** | Full reload of CSV extracts | Daily incremental load by watermark |
+| **Silver** | Rebuilt each run | Delta MERGE on case ID, so late corrections update in place |
+| **Quality checks** | Inside notebooks | Pipeline gates that stop a bad batch before gold |
+| **Orchestration** | On demand | Scheduled daily, with failure alerts |
+| **Power BI** | Import mode | Direct Lake |
 
 </details>
 
-## Data Source
+---
 
-[MOVER](https://doi.org/10.24432/C5VS5G), a de-identified surgical dataset released by UC Irvine Medical Center. Access requires a data use agreement, so **no patient-level data is stored in this repository**.
+## 7. Limitations
 
-## Repository Structure
-
-| Folder / file | Contents |
-|---|---|
-| [`notebooks/`](notebooks/) | PySpark notebooks for each pipeline step |
-| [`powerbi/`](powerbi/) | Power BI project (semantic model and report) |
-| [`dashboard/`](dashboard/), [`index.html`](index.html) | Static web version of the dashboard |
-| [`dashboard-data/`](dashboard-data/) | Data exported from the dashboard visuals |
-| [`assets/`](assets/) | Dashboard and pipeline screenshots |
-| [`docs/DATA_QUALITY.md`](docs/DATA_QUALITY.md) | Data profiling, cleaning and validation rules |
-| [`docs/DATA_LINEAGE.md`](docs/DATA_LINEAGE.md) | How each field flows from source to dashboard |
-| [`docs/DASHBOARD_GUIDE.md`](docs/DASHBOARD_GUIDE.md) | How to read and filter the dashboard |
-
-> The web dashboard is a fixed snapshot so it can be shared without a Power BI licence. It does not refresh from Fabric.
+* **No booked times,** so each benchmark is the procedure's historical median.
+* **Cost rates are assumptions,** not hospital actuals.
+* **16.8% of cases with a usable duration fall outside the cohort,** mostly low-volume procedures.
+* **Dates are privacy-shifted,** so seasonal and weekday patterns can't be studied.
+* **Duration is room time** (entry to exit), not surgery time alone.
 
 ---
 
-**Thrinesh Vuribindi**, Data Analyst · [![LinkedIn](https://img.shields.io/badge/LinkedIn-0077B5?style=flat-square&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/thrineshv)
+## Key Decisions
+
+<details>
+<summary><b>Data engineering</b></summary>
+<br>
+
+* **Evidence-based repairs:** anesthesia start matched OR start (median gap 0 minutes), so it served as a second clock for repairs.
+* **Long cases kept, not deleted:** a long duration alone isn't proof of bad data. Cases over 12 hours stayed in silver and were left out of the analysis cohort by rule.
+* **Two gold grains:** procedure percentages are never averaged into case totals.
+* **No calendar table:** MOVER shifts dates per patient, so a date dimension would suggest trends the data can't support.
+
+</details>
+
+<details>
+<summary><b>Analysis</b></summary>
+<br>
+
+* **Median benchmark:** a few very long cases would skew an average and make ordinary cases look early.
+* **Case weighting:** averaging per-procedure rates would overstate misses (58.4% vs. 53.3%).
+* **Tested 30-case floor:** the lowest-volume quartile missed 61.5% of the time against 55.2% for the highest, so a higher floor would drop procedures for little gain.
+
+</details>
+
+---
+
+## How to Run It
+
+1. Request [MOVER](https://doi.org/10.24432/C5VS5G) access under its data use agreement.
+2. Create a Fabric Lakehouse with bronze, silver and gold schemas.
+3. Upload the 4 CSVs to Lakehouse Files.
+4. Run the notebooks in `notebooks/` in order, or through a Data Pipeline.
+5. Open `powerbi/OR_Scheduling_Reliability.pbip` and point it to your SQL analytics endpoint.
+
+---
+
+## Project Structure
+
+```
+Surgical-Scheduling-Variance-Analysis/
+│── assets/                       # screenshots and demo
+│── notebooks/                    # 01 bronze, 02 silver, 03 gold
+│── powerbi/                      # Power BI project (PBIP)
+│── index.html                    # live web dashboard
+│── DATA_QUALITY_AND_LINEAGE.md
+│── README.md
+```
+
+No patient-level data is stored in this repository. The web dashboard is a fixed snapshot.
+
+---
+
+## Author
+
+**Thrinesh Vuribindi**, Data Analyst · [LinkedIn](https://www.linkedin.com/in/thrineshv)
