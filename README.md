@@ -1,12 +1,30 @@
+<div align="center">
+
 # Surgical Scheduling Variance Analysis
 
-**Hospitals book every surgery with an estimated duration, but rarely check how accurate those estimates are, because the data needed to check them sits in messy, untrusted extracts. This project builds a governed medallion architecture pipeline in Microsoft Fabric that turns those extracts into a self-serve Power BI report, sizes the cost of case-time variation, and ranks the procedures to review first.**
+**How accurately are surgeries booked, what does the variation cost, and where should a hospital act first?**
 
-[▶ Open the live dashboard](https://thrinesh13.github.io/Surgical-Scheduling-Variance-Analysis/) (runs in the browser, no sign-in or Power BI license needed)
+![Microsoft Fabric](https://img.shields.io/badge/Microsoft_Fabric-0F6CBD?style=flat-square)
+![OneLake](https://img.shields.io/badge/OneLake-1B8A9A?style=flat-square)
+![PySpark](https://img.shields.io/badge/PySpark-E25A1C?style=flat-square)
+![Spark SQL](https://img.shields.io/badge/Spark_SQL-E25A1C?style=flat-square)
+![Delta Lake](https://img.shields.io/badge/Delta_Lake-00ADD4?style=flat-square)
+![Power BI](https://img.shields.io/badge/Power_BI-F2C811?style=flat-square)
+![DAX](https://img.shields.io/badge/DAX-6B5B95?style=flat-square)
+
+[**▶ Open the live dashboard**](https://thrinesh13.github.io/Surgical-Scheduling-Variance-Analysis/) &nbsp;·&nbsp; [Data quality and lineage](DATA_QUALITY_AND_LINEAGE.md) &nbsp;·&nbsp; [Power BI project](powerbi/)
+
+<sub>The dashboard runs in the browser. No sign-in or Power BI license needed.</sub>
+
+</div>
+
+---
+
+Hospitals book every surgery with an estimated duration, but rarely check how accurate those estimates are. The data needed to check them sits in messy, untrusted extracts.
+
+This project builds a **governed medallion architecture pipeline in Microsoft Fabric** that turns those extracts into a **self-serve Power BI report**, sizes the cost of case-time variation, and ranks the procedures to review first.
 
 ![Power BI dashboard overview](assets/report-overview.png)
-
-**Tools:** Microsoft Fabric (Lakehouse, OneLake, Notebooks, Data Pipeline, SQL analytics endpoint) · PySpark · Spark SQL · Delta Lake · Power BI (PBIP) · DAX
 
 ---
 
@@ -105,8 +123,6 @@ The scheduling committee can answer its own questions without requesting a new a
 ![Dashboard demo](assets/dashboard-demo.gif)
 
 </details>
-
-**More:** [Power BI project files](powerbi/)
 
 ---
 
