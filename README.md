@@ -22,7 +22,7 @@ Hospitals rarely check how accurate these estimates are, because the data needed
 * **Untrustworthy:** 1,366 duplicate rows, duplicate case IDs, 13 broken timestamps and procedure names that merge several operations.
 * **Not repeatable:** one-off spreadsheets can't be refreshed, audited or traced.
 
-This project builds a governed medallion architecture pipeline in Microsoft Fabric to answer:
+This project builds a governed medallion pipeline in Microsoft Fabric and a self-serve Power BI report to answer:
 
 1. How often, and by how much, do case times vary from their procedure's benchmark?
 2. Does the variation run late, early, or both?
@@ -32,15 +32,6 @@ This project builds a governed medallion architecture pipeline in Microsoft Fabr
 **Data:** [MOVER](https://doi.org/10.24432/C5VS5G), de-identified surgical data from UC Irvine Medical Center. 65,728 surgical records narrowed to 48,118 cases across 418 procedure types over 5.75 years.
 
 **Data quality and lineage:** [DATA_QUALITY_AND_LINEAGE.md](DATA_QUALITY_AND_LINEAGE.md) covers every cleaning step, repair and row count from raw extract to report.
-
----
-
-## 🧰 Tech Stack
-
-* **Platform:** Microsoft Fabric (Lakehouse, OneLake, Notebooks, Data Pipeline, SQL analytics endpoint)
-* **Data engineering:** PySpark, Spark SQL, Delta Lake
-* **Reporting:** Power BI (DAX, PBIP)
-* **Architecture:** Medallion (bronze, silver, gold)
 
 ---
 
@@ -58,7 +49,6 @@ flowchart LR
 * **One platform:** ingestion, cleaning, modeling and reporting run in one Fabric workspace, with no hand-offs between tools.
 * **One copy of the data:** OneLake stores every layer as open Delta tables and can hold structured, semi-structured and unstructured data, so new sources such as scheduling or staffing data can land in the same place.
 * **Business-ready output:** raw extracts become cleansed, validated, modeled tables the report uses directly.
-* **Always current:** a Fabric Data Pipeline orchestrates every step and refreshes the report only after the SQL endpoint finishes syncing, so decisions never rest on stale numbers.
 
 | Layer | Role |
 |---|---|
@@ -67,13 +57,29 @@ flowchart LR
 | **Gold** | Case fact table (48,118 rows) and procedure baseline table (418 rows) |
 | **Power BI** | Star schema semantic model with DAX measures for timing, room hours and cost |
 
-**Governance built in:**
+**Data quality controls:**
 
-* **Traceable:** core report fields trace back to their source columns through Fabric lineage.
-* **Flagged, not hidden:** every timestamp repair, suspect ID and combined procedure name carries a flag. The one record that couldn't be repaired was excluded, not guessed.
-* **Reconciled:** row counts checked at every layer, and totals tie out across gold tables (2,600,928 minutes).
+| Dimension | Control | Result |
+|---|---|---|
+| **Accuracy** | Timestamps repaired only with evidence, using anesthesia start as a second clock | 13 broken timestamps repaired. The 1 that couldn't be repaired was excluded, not guessed |
+| **Completeness** | Every case checked for both OR entry and exit times | 57,861 of 64,353 cases (89.9%) have a usable duration |
+| **Consistency** | Row counts checked at every layer, and totals tied out across gold tables | 2,600,928 minutes match across tables |
+| **Timeliness** | A Fabric Data Pipeline refreshes the report only after the SQL endpoint finishes syncing | Decisions never rest on stale or partly loaded numbers |
+| **Traceability** | Every repair, suspect ID and combined procedure name carries a flag, and Fabric lineage links report fields to source columns | Any report number traces back to its raw extract |
 
-**Fabric screenshots:** [Pipeline run](assets/fabric-pipeline.png) · [Lakehouse layers](assets/fabric-lakehouse.png) · [Fabric lineage](assets/fabric-lineage.png) · [SQL analytics endpoint](assets/fabric-sql-endpoint.png) · [Gold notebook](assets/fabric-notebook-gold.png) · [Fabric workspace](assets/fabric-workspace.png)
+**Tech stack:** Microsoft Fabric (Lakehouse, OneLake, Notebooks, Data Pipeline, SQL analytics endpoint) · PySpark · Spark SQL · Delta Lake · Power BI (PBIP) · DAX
+
+<details>
+<summary><b>Fabric screenshots</b></summary>
+<br>
+
+![Pipeline run](assets/fabric-pipeline.png)
+![Lakehouse layers](assets/fabric-lakehouse.png)
+![Fabric lineage](assets/fabric-lineage.png)
+![Gold notebook](assets/fabric-notebook-gold.png)
+![Power BI model](assets/powerbi-model.png)
+
+</details>
 
 ---
 
@@ -88,7 +94,13 @@ A self-serve report, so the scheduling committee can answer its own questions wi
 | **What needs attention now?** | Set Review focus to Prioritize to list those procedures with a suggested action |
 | **Is a procedure unpredictable, or just high volume?** | The review scatter separates the two |
 
-**More views:** [Dashboard demo](assets/dashboard-demo.gif) · [Data model](assets/powerbi-model.png) · [Power BI project files](powerbi/)
+<details>
+<summary><b>Watch the dashboard demo</b></summary>
+<br>
+
+![Dashboard demo](assets/dashboard-demo.gif)
+
+</details>
 
 ---
 
